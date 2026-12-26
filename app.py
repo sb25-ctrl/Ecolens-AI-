@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import os
-import time
+import threading
 from collections import Counter
 
-import cv2
+import av
 import pandas as pd
 import streamlit as st
+from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
 
 from eco_data import ECO_DATA
 
@@ -15,6 +15,7 @@ MODEL_PATH = "yolov8s-worldv2.pt"
 CONFIDENCE_THRESHOLD = 0.25
 DETECTION_IMAGE_SIZE = 960
 DETECTION_CLASSES = list(ECO_DATA)
+MODEL_LOCK = threading.Lock()
 
 st.set_page_config(page_title="EcoLens AI", page_icon="🌱", layout="wide")
 
@@ -26,6 +27,41 @@ def load_model():
     model = YOLO(MODEL_PATH)
     model.set_classes(DETECTION_CLASSES)
     return model
+
+
+class EcoLensVideoProcessor(VideoProcessorBase):
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._item_counts: Counter = Counter()
+
+    def snapshot(self) -> Counter:
+        with self._lock:
+            return self._item_counts.copy()
+
+    def recv(self, frame: av.VideoFrame) -> av.VideoFrame:
+        image = frame.to_ndarray(format="bgr24")
+        model = load_model()
+        with MODEL_LOCK:
+            results = model.predict(
+                image,
+                conf=CONFIDENCE_THRESHOLD,
+                imgsz=DETECTION_IMAGE_SIZE,
+                verbose=False,
+            )
+
+        item_counts: Counter = Counter()
+        annotated = image
+        if results:
+            for box in results[0].boxes:
+                class_id = int(box.cls[0].item())
+                label = results[0].names[class_id]
+                if label in ECO_DATA:
+                    item_counts[label] += 1
+            annotated = results[0].plot()
+
+        with self._lock:
+            self._item_counts = item_counts
+        return av.VideoFrame.from_ndarray(annotated, format="bgr24")
 
 
 def build_summary(item_counts: Counter) -> tuple[int, int, list[dict[str, object]]]:
@@ -77,7 +113,7 @@ def render_analytics(item_counts: Counter, mode: str) -> None:
                 "Check local waste rules before disposal."
             )
     with st.expander("Item details"):
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
 
 def render_forecast(users: int, daily_footprint_g: int, daily_saving_g: int) -> None:
@@ -140,92 +176,31 @@ with right:
     forecast_panel = st.empty()
 
 detected_counts: Counter = Counter()
-camera_running = False
+
+with camera_panel.container():
+    live_context = webrtc_streamer(
+        key="ecolens-live-webcam",
+        video_processor_factory=EcoLensVideoProcessor,
+        desired_playing_state=camera_enabled,
+        media_stream_constraints={"video": True, "audio": False},
+        media_toggle_controls=False,
+        video_html_attrs={"style": {"width": "100%"}},
+    )
 
 if camera_enabled:
-    if os.name != "nt":
-        st.warning(
-            "Live webcam capture is available only when EcoLens runs locally on Windows. "
-            "An online host cannot access your computer's webcam through OpenCV; use Demo "
-            "Simulation Mode in this deployment."
-        )
-        camera_enabled = False
+    camera_status_panel.caption("Live camera — uncheck Start live webcam to stop processing.")
 
-if camera_enabled:
-    capture = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-    try:
-        if not capture.isOpened():
-            st.error("Webcam unavailable or blocked. Turn on Demo Simulation Mode to continue.")
-            camera_panel.info("No webcam feed available.")
-        else:
-            camera_running = True
-            model = load_model()
-            camera_status_panel.caption("Live camera — press Stop live webcam in the sidebar to release it.")
-            black_frame_count = 0
-            while camera_running:
-                try:
-                    success, frame = capture.read()
-                except cv2.error as exc:
-                    st.error(f"OpenCV could not read the webcam frame: {exc}")
-                    break
-                if not success:
-                    st.error(
-                        "Could not read a webcam frame. Close other camera apps, check "
-                        "the privacy shutter, then stop and restart the webcam."
-                    )
-                    break
-                if not frame.any():
-                    black_frame_count += 1
-                    if black_frame_count >= 5:
-                        st.error(
-                            "The webcam is returning black frames. It may be in use by "
-                            "another app (such as Meet or Zoom), or its privacy shutter "
-                            "may be closed. Release it there, then restart the webcam."
-                        )
-                        break
-                    continue
-                black_frame_count = 0
-                frame_height, frame_width = frame.shape[:2]
-                camera_status_panel.caption(
-                    f"Live camera input: {frame_width} × {frame_height} — "
-                    "preview fills the enlarged left panel."
-                )
+    @st.fragment(run_every=0.5)
+    def refresh_live_analytics() -> None:
+        processor = live_context.video_processor
+        detected_counts = processor.snapshot() if processor else Counter()
+        with analytics_panel.container():
+            render_analytics(detected_counts, mode)
+        footprint, savings, _ = build_summary(detected_counts)
+        with forecast_panel.container():
+            render_forecast(users, footprint, savings)
 
-                results = model.predict(
-                    frame,
-                    conf=CONFIDENCE_THRESHOLD,
-                    imgsz=DETECTION_IMAGE_SIZE,
-                    verbose=False,
-                )
-                detected_counts = Counter()
-                if results:
-                    for box in results[0].boxes:
-                        class_id = int(box.cls[0].item())
-                        label = results[0].names[class_id]
-                        if label in ECO_DATA:
-                            detected_counts[label] += 1
-                    annotated = results[0].plot()
-                else:
-                    annotated = frame
-
-                camera_panel.image(
-                    cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB),
-                    channels="RGB",
-                    width="stretch",
-                )
-                with analytics_panel.container():
-                    render_analytics(detected_counts, mode)
-                footprint, savings, _ = build_summary(detected_counts)
-                with forecast_panel.container():
-                    render_forecast(users, footprint, savings)
-                time.sleep(0.08)
-    finally:
-        try:
-            capture.release()
-        except cv2.error as exc:
-            st.warning(f"OpenCV reported an error while releasing the webcam: {exc}")
-        if not st.session_state.get("camera_enabled", False):
-            camera_panel.info("Webcam stopped and released.")
+    refresh_live_analytics()
 elif demo_enabled:
     detected_counts = Counter(selected_demo_items)
     with camera_panel.container():
