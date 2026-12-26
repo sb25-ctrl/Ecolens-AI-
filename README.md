@@ -12,7 +12,7 @@ All item footprints and recovery values are illustrative estimates, not product-
 
 - Python and Streamlit for the interactive app
 - Ultralytics YOLO-World (`yolov8s-worldv2.pt`) for open-vocabulary detection of supported everyday items
-- OpenCV for webcam capture
+- WebRTC for browser webcam streaming
 - Pandas for the community forecast chart
 
 ## Run on Windows
@@ -26,7 +26,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The first webcam run may download `yolov8s-worldv2.pt`. The app enlarges the camera panel and reports the resolution provided by the webcam driver; it uses 960px inference for more detail. Allow camera access when prompted. If no webcam is available, enable **Demo Simulation Mode** and choose sample items in the sidebar.
+Allow browser camera access when prompted, then enable **Start live webcam** in the sidebar. Webcam frames are processed only while this control is enabled, and inference runs separately from Streamlit's UI so sidebar controls remain responsive. The first live session may download `yolov8s-worldv2.pt`; inference uses 960px images. If no webcam is available, enable **Demo Simulation Mode** and choose sample items in the sidebar.
 
 ## Modes
 
@@ -45,5 +45,5 @@ The source code can be hosted in a public GitHub repository and deployed as a St
 3. In Streamlit Community Cloud, create an app from that repository, select its branch, and set the main file to `app.py`.
 4. Deploy and share the app URL.
 
-The online app opens in Demo Simulation Mode. A cloud server cannot access a visitor's local webcam through `cv2.VideoCapture(0)`; live webcam capture works when running locally on Windows. Browser-based webcam streaming would require an additional WebRTC integration.
+The online app opens in Demo Simulation Mode. Browser-based webcam streaming uses WebRTC and may require a public STUN/TURN configuration depending on the hosting network.
 >>>>>>> c1c6e1d (Add Ecolens-AI project files)
