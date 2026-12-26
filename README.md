@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Ecolens-AI-
 =======
 EcoLens AI is a hackathon prototype for **Green AI — Waste Reduction & Carbon-Footprint Prediction**. It recognizes selected everyday objects through a webcam, estimates their lifecycle CO₂e footprint, suggests lower-impact swaps, and recommends a disposal category. Demo Simulation Mode provides the same analytics without camera access.
