@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-# Ecolens-AI-
-=======
 EcoLens AI is a hackathon prototype for **Green AI — Waste Reduction & Carbon-Footprint Prediction**. It recognizes selected everyday objects through a webcam, estimates their lifecycle CO₂e footprint, suggests lower-impact swaps, and recommends a disposal category. Demo Simulation Mode provides the same analytics without camera access.
 
 ## What problem it addresses
@@ -27,7 +24,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The first webcam run may download `yolov8s-worldv2.pt`. The app enlarges the camera panel and reports the resolution provided by the webcam driver; it uses 960px inference for more detail. Allow camera access when prompted. If no webcam is available, enable **Demo Simulation Mode** and choose sample items in the sidebar.
+The app requests a 640 × 480 camera feed and uses 640px inference to balance detection coverage and responsiveness. Allow camera access when prompted. If no webcam is available, enable **Demo Simulation Mode** and choose sample items in the sidebar.
 
 ## Modes
 
@@ -35,7 +32,7 @@ The first webcam run may download `yolov8s-worldv2.pt`. The app enlarges the cam
 - **Smart Disposal & Recovery Mode** shows suggested bins and estimated savings from better choices or sorting.
 - **Community Forecast Scale** projects one year of potential savings for 10–1,000 users based on the current item basket.
 
-Open-vocabulary detection includes the listed items (such as laptops, pens, eyeglasses, clothing, furniture, and cables), but cannot reliably identify every object or guarantee recognition regardless of color, shape, lighting, or angle. Estimates are illustrative.
+Open-vocabulary detection covers the listed items (such as laptops, pens, eyeglasses, clothing, furniture, and cables), but may not recognize every object or guarantee recognition regardless of color, shape, lighting, or angle. Estimates are illustrative.
 
 ## Publish a shareable online app
 
@@ -47,4 +44,3 @@ The source code can be hosted in a public GitHub repository and deployed as a St
 4. Deploy and share the app URL.
 
 The online app opens in Demo Simulation Mode. A cloud server cannot access a visitor's local webcam through `cv2.VideoCapture(0)`; live webcam capture works when running locally on Windows. Browser-based webcam streaming would require an additional WebRTC integration.
->>>>>>> c1c6e1d (Add Ecolens-AI project files)

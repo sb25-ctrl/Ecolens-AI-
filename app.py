@@ -13,7 +13,10 @@ from eco_data import ECO_DATA
 
 MODEL_PATH = "yolov8s-worldv2.pt"
 CONFIDENCE_THRESHOLD = 0.25
-DETECTION_IMAGE_SIZE = 960
+DETECTION_IMAGE_SIZE = 640
+CAMERA_WIDTH = 640
+CAMERA_HEIGHT = 480
+ANALYTICS_REFRESH_SECONDS = 1.0
 DETECTION_CLASSES = list(ECO_DATA)
 
 st.set_page_config(page_title="EcoLens AI", page_icon="🌱", layout="wide")
@@ -77,7 +80,7 @@ def render_analytics(item_counts: Counter, mode: str) -> None:
                 "Check local waste rules before disposal."
             )
     with st.expander("Item details"):
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
 
 def render_forecast(users: int, daily_footprint_g: int, daily_saving_g: int) -> None:
@@ -104,8 +107,8 @@ st.markdown("### See everyday items. Make lower-carbon choices. Sort waste smart
 st.write(
     "EcoLens uses object detection to estimate item footprints, suggest greener swaps, "
     "and guide waste sorting. Estimates are educational approximations, not measured "
-    "product declarations. Open-vocabulary detection covers the listed everyday items, "
-    "but cannot guarantee recognition of every object, color, shape, or viewing angle."
+    "product declarations. Detection covers the supported everyday items, but cannot guarantee "
+    "recognition of every object, color, shape, or viewing angle."
 )
 
 with st.sidebar:
@@ -153,6 +156,8 @@ if camera_enabled:
 
 if camera_enabled:
     capture = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+    capture.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_WIDTH)
+    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
     try:
         if not capture.isOpened():
             st.error("Webcam unavailable or blocked. Turn on Demo Simulation Mode to continue.")
@@ -162,6 +167,7 @@ if camera_enabled:
             model = load_model()
             camera_status_panel.caption("Live camera — press Stop live webcam in the sidebar to release it.")
             black_frame_count = 0
+            last_analytics_update = 0.0
             while camera_running:
                 try:
                     success, frame = capture.read()
@@ -195,6 +201,7 @@ if camera_enabled:
                     frame,
                     conf=CONFIDENCE_THRESHOLD,
                     imgsz=DETECTION_IMAGE_SIZE,
+                    max_det=20,
                     verbose=False,
                 )
                 detected_counts = Counter()
@@ -213,11 +220,14 @@ if camera_enabled:
                     channels="RGB",
                     width="stretch",
                 )
-                with analytics_panel.container():
-                    render_analytics(detected_counts, mode)
-                footprint, savings, _ = build_summary(detected_counts)
-                with forecast_panel.container():
-                    render_forecast(users, footprint, savings)
+                now = time.monotonic()
+                if now - last_analytics_update >= ANALYTICS_REFRESH_SECONDS:
+                    with analytics_panel.container():
+                        render_analytics(detected_counts, mode)
+                    footprint, savings, _ = build_summary(detected_counts)
+                    with forecast_panel.container():
+                        render_forecast(users, footprint, savings)
+                    last_analytics_update = now
                 time.sleep(0.08)
     finally:
         try:
